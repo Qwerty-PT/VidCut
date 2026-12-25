@@ -2,6 +2,10 @@
 
 Cada versão tem uma secção `## X.Y.Z`. Ao publicar, o texto da secção vai para a página da versão no GitHub e aparece no aviso de atualização da app.
 
+## 0.25.1
+
+- Edição automática com o Claude e estilos de edição (ver 0.25.0), agora também para Mac: a versão 0.25.0 não chegou a ser publicada porque o GitHub deixou de ter a máquina Mac usada na compilação
+
 ## 0.25.0
 
 - **Edição automática com o Claude:** pedes ao Claude ("edita o vídeo no estilo Reel dinâmico", "corta as pausas e os enganos e põe legendas") e ele edita o projeto aberto no VidCut — transcreve, escolhe os melhores bocados, monta, muda o formato, faz zooms, põe títulos, legendas e música. Usa a tua conta do Claude (Claude Desktop ou Claude Code), sem chave da API
