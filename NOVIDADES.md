@@ -2,6 +2,15 @@
 
 Cada versão tem uma secção `## X.Y.Z`. Ao publicar, o texto da secção vai para a página da versão no GitHub e aparece no aviso de atualização da app.
 
+## 0.25.0
+
+- **Edição automática com o Claude:** pedes ao Claude ("edita o vídeo no estilo Reel dinâmico", "corta as pausas e os enganos e põe legendas") e ele edita o projeto aberto no VidCut — transcreve, escolhe os melhores bocados, monta, muda o formato, faz zooms, põe títulos, legendas e música. Usa a tua conta do Claude (Claude Desktop ou Claude Code), sem chave da API
+- Vês tudo a acontecer: barra "O Claude está a editar…" com o passo atual, e cada alteração aparece logo na timeline
+- Seguro: cada passo desfaz-se com Cmd+Z, há **Repor como estava antes** e **Pausar**, e os ficheiros originais nunca são apagados
+- **Estilos de edição:** 5 incluídos (Reel dinâmico, Podcast / entrevista, Tutorial, Melhores momentos, Vlog). Podes duplicá-los e afinar ao teu gosto, ou criar os teus, em Ajuda → Estilos de edição
+- Para ligar: botão **Claude** na barra de cima → "Ligar ao Claude Desktop" (um clique) ou copiar o comando para o Claude Code
+- Legendas: deixam de aparecer anotações do Whisper como "[MÚSICA DE FUNDO]"; gerar de novo as legendas do mesmo vídeo é imediato (a transcrição fica em memória)
+
 ## 0.24.3
 
 - Legendas para o vídeo todo, mesmo com muitos cortes: no painel do projeto (sem nada selecionado) há **Gerar legendas do vídeo**; a partir de um clip escolhes "Só este clip" ou "Vídeo todo"; com vários clips selecionados, legenda só esses

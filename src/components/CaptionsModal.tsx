@@ -3,6 +3,7 @@ import { useEditor } from '../editor-context';
 import { api, type CaptionsStatus } from '../api';
 import { addCaptionTrack, findClip } from '../ops';
 import { closeCaptions } from '../captions-ui';
+import { transcribe } from '../transcribe';
 import { CAPTION_STYLES, DEFAULT_HIGHLIGHT, groupIntoPages, normalizeWordTimes, pagesToClips, planTranscription, speechClips, wordsToTimeline, type TimedWord } from '../../shared/captions';
 import type { CaptionStyle, Clip } from '../../shared/types';
 import { Segmented } from './Fields';
@@ -83,14 +84,17 @@ export const CaptionsModal: React.FC<{ ids: string[] }> = ({ ids }) => {
       let lang: string | undefined;
       for (const j of jobs) {
         cur = j;
-        const r = await api().captionsStart({
-          file: j.media.path, startSec: j.startSec, durSec: j.durSec, model: prefs.model,
-          language: prefs.language, // 'auto' tem de ir explícito: sem língua o Whisper assume inglês
-        });
-        if (r.canceled) { setPhase({ k: 'setup' }); return; }
-        if (!r.ok || !r.captions) { setPhase({ k: 'error', error: r.error || 'Erro desconhecido' }); return; }
-        lang ??= r.language;
-        words.push(...wordsToTimeline(r.captions, j.startSec, j.clips, fps));
+        let t;
+        try {
+          // 'auto' tem de ir explícito: sem língua o Whisper assume inglês
+          t = await transcribe(j.media, j.startSec, j.durSec, { model: prefs.model, language: prefs.language });
+        } catch (e) {
+          const msg = String((e as Error).message || e);
+          if (/cancelad/.test(msg)) { setPhase({ k: 'setup' }); return; }
+          setPhase({ k: 'error', error: msg }); return;
+        }
+        lang ??= t.language;
+        words.push(...wordsToTimeline(t.words, 0, j.clips, fps)); // palavras já em ms absolutos da fonte
         done += j.durSec;
       }
       words.sort((a, b) => a.startMs - b.startMs);

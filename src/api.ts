@@ -98,6 +98,23 @@ export interface VidCutApi {
   updateInstall(): Promise<boolean | { error: string }>;
   updateOpenPage(): Promise<void>;
   onUpdate(cb: (u: UpdateStatus) => void): () => void;
+  stylesList(): Promise<EditStyle[]>;
+  stylesSave(name: string, text: string): Promise<{ id: string; nome: string } | { error: string }>;
+  stylesRemove(id: string): Promise<boolean>;
+  mcpStatus(): Promise<McpStatus>;
+  mcpAddDesktop(): Promise<{ file: string } | { error: string }>;
+  framesJpeg(file: string, times: number[], width?: number): Promise<{ time: number; data: string | null }[] | { error: string }>;
+  onMcpCall(cb: (name: string, args: Record<string, unknown>) => Promise<McpResult>): () => void;
+}
+
+export interface EditStyle { id: string; nome: string; descricao: string; builtin: boolean; substitui?: boolean; texto: string }
+export type McpContent = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+export interface McpResult { content: McpContent[]; isError?: boolean }
+export interface McpStatus {
+  running: boolean; port?: number; calls?: number; lastCall?: number; bridgePath?: string; command?: string;
+  entry?: { command: string; args: string[]; env: Record<string, string> };
+  desktop?: { file: string; claudeInstalled: boolean; configured: boolean; current: boolean } | null;
+  platform: string; portable: boolean;
 }
 
 declare global {

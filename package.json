@@ -1,7 +1,7 @@
 {
   "name": "vidcut",
   "productName": "VidCut",
-  "version": "0.24.3",
+  "version": "0.25.0",
   "description": "Editor de vídeo simples com animações (Remotion + Electron)",
   "author": "Nuno Silva",
   "private": true,
@@ -60,7 +60,8 @@
       "dist/**",
       "remotion-bundle/**",
       "package.json",
-      "sons/**"
+      "sons/**",
+      "estilos/**"
     ],
     "asarUnpack": [
       "node_modules/@remotion/**",

@@ -46,6 +46,8 @@ Estado: **fase 1 concluída** (base do editor). Ver o plano no fim.
 
 - **Animações Lottie** (separador Animações): pack de 18 animações originais com curvas IBM (ícones, celebração, social, desenhado à mão, interface), miniaturas que tocam ao passar o rato, duplo clique ou arrastar para a timeline. "As minhas": importar `.json` e `.lottie` (botão ou arrastar), fica guardado na pasta de dados da app; atalhos para LottieFiles, Lordicon, IconScout e useAnimations. Na timeline comportam-se como imagens (enquadrar, cor, keyframes, transições), com loop e velocidade. Arrastar para o ecrã de pré-visualização (ou duplo clique) põe-nas na agulha, numa pista de vídeo livre por cima do que já se vê (ou numa nova); entram a 45% do tamanho e editam-se com o rato no ecrã: arrastar, cantos ou roda do rato para o tamanho, pega para rodar. Os dados ficam **dentro do ficheiro do projeto** (abre noutro computador sem a biblioteca); ao guardar, as que já não se usam são removidas. Pack gerado por `scripts/gen-lotties.py`
 
+- **Edição automática com o Claude (MCP):** o VidCut tem um servidor local (127.0.0.1, porta aleatória, token em `mcp.json` na pasta de dados, só legível pelo utilizador) e grava na pasta de dados a ponte `vidcut-mcp.cjs` (MCP por stdio, sem dependências). O Claude Desktop/Claude Code corre a ponte com o próprio executável do VidCut em modo Node (`ELECTRON_RUN_AS_NODE=1`); se o VidCut estiver fechado, a ponte abre-o. Botão **Claude** → "Ligar ao Claude Desktop" junta a entrada `vidcut` ao `claude_desktop_config.json` (guarda cópia `.antes-do-vidcut`); para o Claude Code mostra o comando `claude mcp add`. 22 ferramentas (`electron/mcp-defs.cjs`): estado do projeto, estilos, importar, transcrever (com tempos por palavra; tarefas longas respondem "ainda a decorrer" e o Claude volta a chamar), analisar (silêncios, cenas, batidas, volume), ver imagens (JPEG), montar sequência (excertos da fonte → pista principal), cortar silêncios, legendas, textos, música da biblioteca com ducking, zoom (corte ou suave, com keyframes), formato, normalizar, transições, efeitos, apagar, desfazer, catálogo. As chamadas correm na interface (`src/mcp-tools.ts`) com `commit`, por isso tudo aparece na timeline e se desfaz com Cmd+Z. Barra "O Claude está a editar…" com o passo atual, **Repor como estava antes** (cópia do projeto antes da primeira alteração da sessão) e **Pausar**
+- **Estilos de edição:** Markdown com cabeçalho (`nome`, `descricao`) e secções (Formato, Ritmo, Zoom, Legendas, Texto, Música, Instruções). Incluídos em `estilos/`; os do utilizador na pasta de dados (`estilos/`), com o mesmo nome substituem o incluído. Ajuda → Estilos de edição (duplicar, criar, editar, apagar)
 - **Legendas automáticas (locais):** seleciona um clip com fala → **Gerar legendas** (painel ou botão direito) e escolhe "Só este clip" ou "Vídeo todo"; sem nada selecionado, **Gerar legendas do vídeo** no painel do projeto; com vários clips selecionados, legenda esses. Vídeos com muitos cortes: cada ficheiro é transcrito uma vez e as palavras são distribuídas pelos pedaços (respeita velocidade e cortes). Transcrição no próprio computador com o Whisper (whisper.cpp 1.5.5 via `@remotion/install-whisper-cpp`): na 1.ª vez prepara o motor (1–3 min; no Mac precisa das ferramentas da Apple — `xcode-select --install`) e descarrega o modelo escolhido (Rápido ~140 MB / Equilibrado ~470 MB / Preciso ~1,5 GB), tudo na pasta de dados da app. Cria uma pista **Legendas** com frases curtas e tempo por palavra. Estilos: Clássico (frase com fundo), Karaoke (palavra dita colorida), Caixa (palavra atual com caixa de cor, estilo Reels) e Palavra (uma de cada vez, grande). Editar o texto mantém os tempos se o nº de palavras for igual; dividir/aparar reparte as palavras. "Aplicar este aspeto a todas"; **Ficheiro → Importar/Exportar legendas (.srt)**. No export vídeo ficam queimadas na imagem
 
 - **Pré-visualização no ecrã principal:** numa transição, passar o rato mostra-a entre os teus dois clips (em loop, ±0,5 s à volta do corte) e clicar aplica e continua a mostrar; nos modelos e animações, um clique mostra-os por cima do vídeo na cabeça de leitura (duplo clique adiciona). Etiqueta "Pré-visualização" no ecrã; Esc, espaço, clique fora ou qualquer edição termina e a cabeça de leitura volta onde estava. Fica fora do histórico (não é uma edição)
@@ -199,6 +201,10 @@ electron/
   media-tools.cjs    clip invertido e proxies
   portable.cjs       caminhos relativos, reencontrar ficheiros, empacotar projeto
   audio-analysis.cjs sonoridade, batidas, cenas, energia da fala e redução de ruído
+  mcp-server.cjs     servidor local para o Claude (token), ponte gravada na pasta de dados, ligação ao Claude Desktop
+  mcp-bridge.cjs     modelo da ponte MCP stdio (vidcut-mcp.cjs)
+  mcp-defs.cjs       ferramentas MCP (nomes, descrições, esquemas) e instruções para o Claude
+  styles.cjs         estilos de edição (incluídos + do utilizador)
 shared/
   types.ts           modelo de dados do projeto
   motion.ts          tokens de animação IBM/Carbon (curvas, durações) + fades
@@ -215,6 +221,9 @@ src/                 interface React
   ops.ts             operações de edição puras (adicionar, mover, aparar, dividir…)
   playhead.ts        cabeça de leitura (fora do React para não re-renderizar tudo)
   media.ts           leitura de duração/dimensões e miniaturas
+  mcp-tools.ts       implementação das ferramentas do Claude (sobre ops.ts, com commit)
+  claude-session.ts  passo atual, pausa e cópia "antes do Claude"
+  transcribe.ts      transcrição com cache (legendas e Claude)
   components/        MediaBin, Preview, Inspector, Timeline, ExportOptions, ExportModal, Icon
 scripts/
   bundle-remotion.mjs   gera remotion-bundle/ (pré-compilado, usado no export)
@@ -223,6 +232,7 @@ scripts/
   gerar-sons.py         sintetiza as músicas e os efeitos sonoros em sons/ (numpy, scipy, ffmpeg)
   gerar-emojis.mjs      gera src/stickers/emoji-data.json (emojis Fluent + nomes em português)
 sons/                 músicas e efeitos incluídos na app (+ sons.json com andamento e batidas)
+estilos/              estilos de edição automática incluídos (Markdown)
 ```
 
 ## Modelo de dados
@@ -262,6 +272,11 @@ Grátis para uso individual e empresas até 3 pessoas. Uso pessoal está coberto
 8. ~~Instaladores: .dmg (macOS), .exe instalador e portátil (Windows), AppImage e .deb (Linux)~~ (feito)
 
 ### Backlog
+
+- **Estilos a partir de vídeos de exemplo** (IA): dás 1–3 vídeos de que gostas; o VidCut mede ritmo dos cortes, pausas, música/BPM/ducking, formato e duração, tira imagens para o Claude ver legendas, zooms, textos e cor, e o Claude escreve o ficheiro do estilo para reveres
+- **Aprender com as correções** (IA): depois de uma edição automática, comparar o que o utilizador mudou à mão e propor ajustes ao estilo ("repões sempre pausas curtas → pausas até 0,3 s?")
+- **Botão "Edição automática" dentro da app** (IA, API do Claude): sem abrir o Claude; opcional, com chave da API
+- **VidCut Companheiro (telemóvel/tablet, mais tarde):** PWA que grava/envia vídeos para o projeto no computador, pede a edição automática num estilo e revê/aprova o rascunho; o computador faz o render
 
 - Formas: retângulos, círculos, linhas e setas, animáveis com keyframes
 - Vídeos em lote: um modelo + uma lista → um vídeo por linha

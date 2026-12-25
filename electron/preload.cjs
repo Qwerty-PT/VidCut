@@ -103,4 +103,23 @@ contextBridge.exposeInMainWorld('vidcut', {
     ipcRenderer.on('menu', h);
     return () => ipcRenderer.removeListener('menu', h);
   },
+  // Estilos de edição automática
+  stylesList: () => ipcRenderer.invoke('styles:list'),
+  stylesSave: (name, text) => ipcRenderer.invoke('styles:save', { name, text }),
+  stylesRemove: (id) => ipcRenderer.invoke('styles:remove', id),
+  // Edição com o Claude (MCP)
+  mcpStatus: () => ipcRenderer.invoke('mcp:status'),
+  mcpAddDesktop: () => ipcRenderer.invoke('mcp:addDesktop'),
+  framesJpeg: (file, times, width) => ipcRenderer.invoke('frames:jpeg', { file, times, width }),
+  onMcpCall: (cb) => {
+    const h = (_e, call) => {
+      Promise.resolve().then(() => cb(call.name, call.args)).then(
+        (result) => ipcRenderer.send('mcp:reply', { id: call.id, result }),
+        (err) => ipcRenderer.send('mcp:reply', { id: call.id, result: { content: [{ type: 'text', text: String((err && err.message) || err) }], isError: true } }),
+      );
+    };
+    ipcRenderer.on('mcp:call', h);
+    ipcRenderer.send('mcp:ready');
+    return () => ipcRenderer.removeListener('mcp:call', h);
+  },
 });

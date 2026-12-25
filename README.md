@@ -65,6 +65,11 @@ O **VidCut** é um editor de vídeo e áudio ao estilo do CapCut, feito para cor
 - MP4 (H.264), HEVC, WebM, ProRes, GIF, MP3 e WAV; de 480p a 4K; tudo, os clips selecionados ou um intervalo
 - **Guias das redes** (TikTok, Reels, Shorts) para nada importante ficar tapado
 
+**Edição automática com o Claude**
+- Pedes ao Claude ("edita no estilo Reel dinâmico", "corta as pausas e põe legendas") e ele edita o projeto aberto no VidCut: transcreve, escolhe os melhores bocados, monta, faz zooms, títulos, legendas e música — **vês tudo a acontecer** na timeline
+- Usa a tua conta do Claude (Claude Desktop ou Claude Code, via MCP) — sem chave da API
+- **Estilos de edição** incluídos (Reel, Podcast, Tutorial, Melhores momentos, Vlog) e os teus; cada passo desfaz-se, há "Repor como estava antes" e "Pausar"
+
 **E ainda**
 - **Atualizações automáticas** — a app avisa quando há versão nova e instala com um clique
 - Pré-visualização em **ecrã inteiro** (tecla F) e **proxies** para vídeos pesados (4K, HEVC)

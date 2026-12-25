@@ -32,11 +32,19 @@ import { RelinkModal } from './components/RelinkModal';
 import { clearProxies, proxyState, setProxiesEnabled } from './proxies';
 import { ProjectTemplatesModal } from './components/ProjectTemplatesModal';
 import { placeholdersLeft } from './project-templates';
+import { ClaudeBar } from './components/ClaudeBar';
+import { ClaudeModal } from './components/ClaudeModal';
+import { StylesModal } from './components/StylesModal';
+import { runMcpTool, type McpEditor } from './mcp-tools';
+import { clearBefore } from './claude-session';
+import type { Action } from './state';
 
 type Toast = { id: number; msg: string; kind: 'info' | 'error' };
 
 export const App: React.FC = () => {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const [state, rawDispatch] = useReducer(reducer, undefined, initialState);
+  /** Ao abrir outro projeto, a cópia "antes do Claude" deixa de fazer sentido */
+  const dispatch = useCallback((a: Action) => { if (a.type === 'load') clearBefore(); rawDispatch(a); }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
   const [mediaBase, setMediaBase] = useState<string | null>(null);
@@ -249,6 +257,8 @@ export const App: React.FC = () => {
         case 'new': a.doNew(); break;
         case 'newFromTemplate': openModal({ kind: 'templates' }); break;
         case 'pack': void a.doPack(); break;
+        case 'claude': openModal({ kind: 'claude' }); break;
+        case 'styles': openModal({ kind: 'styles' }); break;
         case 'toggleProxies': setProxiesEnabled(!proxyState().enabled, stateRef.current.project); notify(proxyState().enabled ? 'Proxies ligados: a pré-visualização usa cópias leves (o export usa os originais).' : 'Proxies desligados.'); break;
         case 'clearProxies': if (confirm('Apagar todos os proxies? Voltam a ser criados quando precisares.')) void clearProxies().then((b) => notify(`Proxies apagados (${(b / 1048576).toFixed(0)} MB libertados).`)); break;
         case 'open': a.doOpen(); break;
@@ -331,9 +341,22 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [commit, exporting, exportSetup, captionsTarget, projectSettingsOpen]);
 
+  // ---------- edição com o Claude (MCP) ----------
+  useEffect(() => {
+    if (!inElectron || !mediaBase) return;
+    const ed: McpEditor = {
+      project: () => stateRef.current.project,
+      commit,
+      undo: () => dispatch({ type: 'undo' }),
+      importPaths: (paths) => importPaths(paths),
+      select: (ids) => dispatch({ type: 'select', ids }),
+    };
+    return api().onMcpCall((name, args) => runMcpTool(ed, name, args));
+  }, [inElectron, mediaBase, commit, importPaths, dispatch]);
+
   const ctx = useMemo<EditorCtx | null>(
     () => (mediaBase === null ? null : { state, dispatch, commit, mediaBase, importPaths, notify }),
-    [state, commit, mediaBase, importPaths, notify],
+    [state, dispatch, commit, mediaBase, importPaths, notify],
   );
 
   if (!inElectron) {
@@ -355,7 +378,9 @@ export const App: React.FC = () => {
             {state.project.name}{dirty && <span className="dirty" title="Alterações por guardar">•</span>}
             <span className="project-meta">{aspectLabel(state.project.width, state.project.height)} · {state.project.width}×{state.project.height} · {state.project.fps} fps</span>
           </button>
+          <ClaudeBar />
           <div className="top-actions">
+            <button className="btn ghost" onClick={() => openModal({ kind: 'claude' })} title="Pedir ao Claude para editar o vídeo, num estilo ou com as tuas palavras"><Icon name="sparkle" size={16} /> Claude</button>
             <button className="btn ghost" onClick={() => openModal({ kind: 'templates' })} title="Novo projeto a partir de um modelo (Ctrl+Shift+N)"><Icon name="layers" size={16} /> Modelos</button>
             <button className="btn ghost" onClick={doOpen} title="Abrir projeto (Ctrl+O)"><Icon name="open" size={16} /> Abrir</button>
             <button className="btn ghost" onClick={() => doSave(false)} title="Guardar (Ctrl+S)"><Icon name="save" size={16} /> Guardar</button>
@@ -380,6 +405,8 @@ export const App: React.FC = () => {
         {modal?.kind === 'silence' && <SilenceModal clipId={modal.clipId} />}
         {modal?.kind === 'templates' && <ProjectTemplatesModal />}
         {modal?.kind === 'relink' && <RelinkModal missing={modal.missing} />}
+        {modal?.kind === 'claude' && <ClaudeModal />}
+        {modal?.kind === 'styles' && <StylesModal key={modal.select ?? ''} select={modal.select} />}
         {exportSetup && (
           <ExportOptionsModal
             project={state.project}

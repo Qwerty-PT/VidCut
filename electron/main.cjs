@@ -14,6 +14,8 @@ analysis.setFfmpeg(ffmpegPath);
 const tools = require('./media-tools.cjs');
 tools.setFfmpeg(ffmpegPath);
 const portable = require('./portable.cjs');
+const { createStyles } = require('./styles.cjs');
+const { createMcpServer } = require('./mcp-server.cjs');
 
 const isDev = process.env.VIDCUT_DEV === '1';
 const appRoot = path.join(__dirname, '..');
@@ -77,6 +79,7 @@ function createWindow() {
   } else {
     win.loadFile(path.join(appRoot, 'dist', 'index.html'));
   }
+  win.webContents.on('did-start-loading', () => { mcpRendererReady = false; });
   win.on('leave-full-screen', () => win?.webContents.send('win:fullscreen', false));
   // Links externos abrem no browser do sistema
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
@@ -151,6 +154,9 @@ function buildMenu() {
   template.push({
     label: 'Ajuda',
     submenu: [
+      { label: 'Edição automática com o Claude…', click: send('claude') },
+      { label: 'Estilos de edição…', click: send('styles') },
+      { type: 'separator' },
       { label: 'Procurar atualizações…', click: () => updater.check({ manual: true }) },
       { label: 'Novidades e versões', click: () => shell.openExternal('https://github.com/Qwerty-PT/VidCut/releases') },
       { label: 'VidCut no GitHub', click: () => shell.openExternal('https://github.com/Qwerty-PT/VidCut') },
@@ -531,6 +537,57 @@ ipcMain.handle('sounds:use', async (_e, file) => {
   return { path: out };
 });
 
+// ---------- Estilos e edição automática com o Claude (MCP) ----------
+let styles = null;
+let mcp = null;
+let mcpRendererReady = false;
+const mcpPending = new Map();
+let mcpSeq = 0;
+ipcMain.on('mcp:ready', () => { mcpRendererReady = true; });
+ipcMain.on('mcp:reply', (_e, { id, result }) => {
+  const p = mcpPending.get(id);
+  if (p) { mcpPending.delete(id); clearTimeout(p.timer); p.resolve(result); }
+});
+/** Passa a chamada à interface (onde estão o projeto e as operações) e espera a resposta */
+async function mcpCall(name, args) {
+  for (let i = 0; i < 60 && (!mcpRendererReady || !win); i++) await new Promise((r) => setTimeout(r, 500));
+  if (!win || !mcpRendererReady) return { content: [{ type: 'text', text: 'O VidCut ainda está a abrir. Tenta daqui a uns segundos.' }], isError: true };
+  if (win.isMinimized()) win.restore();
+  const id = ++mcpSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { mcpPending.delete(id); resolve({ content: [{ type: 'text', text: 'O VidCut demorou demasiado a responder.' }], isError: true }); }, 175000);
+    mcpPending.set(id, { resolve, timer });
+    win.webContents.send('mcp:call', { id, name, args });
+  });
+}
+/** Executável estável (AppImage e Windows portátil mudam de sítio a cada arranque) e como abrir a app */
+function exeInfo() {
+  if (!app.isPackaged) return { exe: { command: process.execPath, args: [] }, launch: { command: process.execPath, args: [appRoot] } };
+  const stable = process.env.APPIMAGE || process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  if (process.platform === 'darwin') {
+    const bundle = process.execPath.replace(/\/Contents\/MacOS\/[^/]+$/, '');
+    return { exe: { command: stable, args: [] }, launch: { command: 'open', args: ['-a', bundle] } };
+  }
+  return { exe: { command: stable, args: [] }, launch: { command: stable, args: [] } };
+}
+ipcMain.handle('styles:list', () => styles.list());
+ipcMain.handle('styles:save', async (_e, { name, text }) => {
+  try { return await styles.save(name, text); } catch (e) { return { error: String(e.message || e) }; }
+});
+ipcMain.handle('styles:remove', (_e, id) => styles.remove(String(id)));
+ipcMain.handle('mcp:status', async () => {
+  const s = mcp ? mcp.status() : { running: false };
+  const desktop = mcp ? await mcp.desktopStatus() : null;
+  return { ...s, desktop, platform: process.platform, portable: !!(process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE) };
+});
+ipcMain.handle('mcp:addDesktop', async () => {
+  try { return await mcp.addToDesktop(); } catch (e) { return { error: String(e.message || e) }; }
+});
+ipcMain.handle('frames:jpeg', async (_e, { file, times, width }) => {
+  try { return await tools.framesJpeg(String(file), (Array.isArray(times) ? times : []).slice(0, 12).map(Number), Number(width) || 480); }
+  catch (e) { return { error: String(e.message || e) }; }
+});
+
 // ---------- Atualizações ----------
 ipcMain.handle('update:check', () => updater.check({ manual: true }));
 ipcMain.handle('update:download', () => updater.downloadUpdate());
@@ -545,6 +602,11 @@ ipcMain.handle('update:install', async () => {
 app.setName('VidCut');
 app.whenReady().then(async () => {
   mediaBase = await mediaServer.listen();
+  styles = createStyles({ builtinDir: path.join(appRoot, 'estilos'), userDir: path.join(app.getPath('userData'), 'estilos') });
+  try {
+    mcp = createMcpServer({ dataDir: app.getPath('userData'), version: app.getVersion(), ...exeInfo(), onCall: mcpCall });
+    await mcp.start();
+  } catch (e) { console.error('MCP:', e); mcp = null; }
   // Permissões pedidas pela interface: microfone e câmara (narração, gravar), captura de ecrã e fontes do sistema. Mais nada.
   const ALLOWED = new Set(['media', 'local-fonts', 'display-capture']);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(ALLOWED.has(permission)));
@@ -557,6 +619,7 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
+app.on('will-quit', () => { mcp?.stop(); });
 app.on('window-all-closed', () => {
   mediaServer.close();
   if (process.platform !== 'darwin') app.quit();

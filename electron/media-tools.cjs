@@ -158,4 +158,25 @@ async function makeProxy(file, dir, durationSec, onProgress, signal) {
   return out;
 }
 
-module.exports = { setFfmpeg, reverseMedia, makeProxy, proxyPath, splitJpegs };
+// ---------------------------------------------------------------------------
+// Fotogramas em JPEG pequeno (para o Claude ver o vídeo). -ss antes do -i: rápido.
+// ---------------------------------------------------------------------------
+async function framesJpeg(file, times, width = 480) {
+  const w = Math.max(160, Math.min(960, Math.round(width / 2) * 2));
+  const out = [];
+  for (const t0 of times) {
+    const grab = async (t) => {
+      const chunks = [];
+      await run(['-hide_banner', '-loglevel', 'error', '-ss', String(Math.max(0, t)), '-i', file, '-frames:v', '1',
+        '-vf', `scale=${w}:-2`, '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '6', '-'], { onStdout: (d) => chunks.push(d) });
+      return Buffer.concat(chunks);
+    };
+    let buf = await grab(t0).catch(() => Buffer.alloc(0));
+    // muito perto do fim pode não haver fotograma: recua um pouco
+    if (!buf.length) buf = await grab(Math.max(0, t0 - 0.5)).catch(() => Buffer.alloc(0));
+    out.push({ time: t0, data: buf.length ? buf.toString('base64') : null });
+  }
+  return out;
+}
+
+module.exports = { setFfmpeg, reverseMedia, makeProxy, proxyPath, splitJpegs, framesJpeg };
