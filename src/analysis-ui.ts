@@ -326,3 +326,70 @@ export async function reverseClip(ctx: Ctx & { mediaBase: string }, clipId: stri
   } catch (e) { ctx.notify(String((e as Error).message || e), 'error'); }
   finally { busy.delete('rev'); }
 }
+
+// ---------------------------------------------------------------------------
+// IA no computador: remover o fundo e seguir a pessoa (reenquadrar)
+// ---------------------------------------------------------------------------
+import { applyBgRemoved, restoreBackground, updateTransform } from './ops';
+import { reframeKeyframes } from '../shared/reframe';
+import { uid } from './util';
+
+/** Remove o fundo do excerto usado pelo clip (ou repõe, se já estiver sem fundo). Devolve uma mensagem ou lança erro. */
+export async function removeBackgroundClip(ctx: Ctx & { mediaBase: string }, clipId: string): Promise<string> {
+  const p = ctx.project;
+  const f = findClip(p, clipId);
+  const m = f && p.media.find((x) => x.id === f.clip.mediaId);
+  if (!f || !m || m.kind !== 'video') throw new Error('Escolhe um clip de vídeo.');
+  if (f.clip.bgRemoved) {
+    ctx.commit((q) => restoreBackground(q, clipId));
+    return 'Fundo reposto: o clip voltou ao vídeo original.';
+  }
+  const r = await api().aiRemoveBg({
+    file: m.path, start: f.clip.trimStart / p.fps, dur: clipSourceSpan(f.clip) / p.fps, fps: p.fps,
+    width: m.width, height: m.height, hasAudio: m.hasAudio !== false && !f.clip.audioDetached,
+  });
+  if (!r.path) throw new Error(r.error === 'cancelado' ? 'Remoção do fundo cancelada.' : r.error || 'Não foi possível remover o fundo.');
+  const item = { ...(await probeMedia(r.path, ctx.mediaBase)), name: `${m.name.replace(/ \(sem fundo\)$/, '')} (sem fundo)`, alpha: true };
+  const path = r.path;
+  ctx.commit((q) => {
+    let out = q.media.some((x) => x.path === path) ? q : addMedia(q, [item]);
+    const nm = out.media.find((x) => x.path === path)!;
+    if (!findClip(out, clipId)) return out;
+    out = applyBgRemoved(out, clipId, nm.id);
+    return { project: out, select: [clipId] };
+  });
+  return 'Fundo removido: a pessoa fica por cima do que estiver nas pistas de baixo. "Repor fundo" volta ao original.';
+}
+
+/**
+ * Reenquadra clips de vídeo mais largos que o quadro (ex.: 16:9 num projeto 9:16): o vídeo passa a encher o quadro
+ * e a "câmara" segue a pessoa com keyframes de posição. Devolve um resumo por clip.
+ */
+export async function reframeClips(ctx: Ctx, clipIds: string[], onStep?: (msg: string) => void): Promise<string[]> {
+  const out: string[] = [];
+  for (const [i, id] of clipIds.entries()) {
+    const p = ctx.project;
+    const f = findClip(p, id);
+    const m = f && p.media.find((x) => x.id === f.clip.mediaId);
+    if (!f || !m || m.kind !== 'video') { out.push(`${id}: não é um vídeo`); continue; }
+    const va = (m.width || 16) / (m.height || 9), fa = p.width / p.height;
+    if (va <= fa * 1.02) { out.push(`${id}: o vídeo não é mais largo que o quadro — não há nada para seguir`); continue; }
+    onStep?.(`A procurar a pessoa (${i + 1}/${clipIds.length})`);
+    const r = await api().aiTrack({ file: m.path, start: f.clip.trimStart / p.fps, dur: clipSourceSpan(f.clip) / p.fps, width: m.width, height: m.height });
+    if (!r.samples) { out.push(`${id}: ${r.error === 'cancelado' ? 'cancelado' : r.error || 'erro'}`); if (r.error === 'cancelado') break; continue; }
+    const seen = r.samples.filter((s) => s.cx !== null).length;
+    if (!seen) { out.push(`${id}: não encontrei nenhuma pessoa — ficou centrado`); }
+    let nk = 0;
+    ctx.commit((q) => {
+      let x = updateTransform(q, id, { fit: 'cover' });
+      x = updateClip(x, id, { bgBlur: undefined });
+      const c = findClip(x, id)!.clip;
+      const kfs = seen ? reframeKeyframes(c, r.samples!, { videoAspect: va, frameAspect: fa, fps: p.fps }, () => uid('k')) : [];
+      nk = kfs.length;
+      x = updateClip(x, id, { keyframes: kfs.length > 1 ? kfs : undefined, ...(kfs.length === 1 ? { transform: { ...findClip(x, id)!.clip.transform!, x: kfs[0].values.x! } } : {}) });
+      return { project: x, select: clipIds };
+    });
+    if (seen) out.push(`${id}: a seguir a pessoa (vista em ${Math.round((seen / r.samples.length) * 100)}% do tempo, ${Math.max(0, Math.round((nk - 1) / 2))} movimentos de câmara)`);
+  }
+  return out;
+}

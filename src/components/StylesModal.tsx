@@ -43,6 +43,8 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
   const [isNew, setIsNew] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [askDelete, setAskDelete] = useState(false);
+  const [fromEx, setFromEx] = useState<{ nome: string; files: string[] } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = async (pick?: string) => {
     const l = await api().stylesList();
@@ -62,7 +64,9 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
   const editable = isNew || (style && !style.builtin);
   const dirty = isNew || (style ? draft !== style.texto : false);
 
-  const pick = (s: EditStyle) => { setCur(s.id); setDraft(s.texto); setIsNew(false); setMsg(null); setAskDelete(false); };
+  const exPrompt = fromEx ? `Cria no VidCut um estilo de edição chamado "${fromEx.nome.trim() || 'O meu estilo'}" a partir ${fromEx.files.length === 1 ? 'deste vídeo de exemplo' : `destes ${fromEx.files.length} vídeos de exemplo`}:\n${fromEx.files.map((f) => `- ${f}`).join('\n')}\nUsa analisar_exemplo em cada um, vê o que têm em comum (ritmo, pausas, legendas, zooms, textos, música, formato) e grava o estilo com guardar_estilo.` : '';
+  const pickVideos = async () => { const f = await api().pickVideos(); if (f.length && fromEx) setFromEx({ ...fromEx, files: [...new Set([...fromEx.files, ...f])].slice(0, 5) }); };
+  const pick = (s: EditStyle) => { setFromEx(null); setCur(s.id); setDraft(s.texto); setIsNew(false); setMsg(null); setAskDelete(false); };
   const save = async () => {
     const r = await api().stylesSave(style?.nome || 'Novo estilo', draft);
     if ('error' in r) { setMsg({ ok: false, text: r.error }); return; }
@@ -79,7 +83,7 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
     setCur(null);
     setMsg({ ok: true, text: 'Cópia pronta para editar — carrega em Guardar.' });
   };
-  const create = () => { setDraft(NEW_TEMPLATE('O meu estilo')); setIsNew(true); setCur(null); setMsg(null); };
+  const create = () => { setFromEx(null); setDraft(NEW_TEMPLATE('O meu estilo')); setIsNew(true); setCur(null); setMsg(null); };
   const remove = async () => {
     if (!style || style.builtin) return;
     await api().stylesRemove(style.id);
@@ -97,14 +101,37 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
         <div className="styles-body">
           <div className="styles-list" role="listbox" aria-label="Estilos">
             {list.map((s) => (
-              <button key={s.id} role="option" aria-selected={!isNew && s.id === cur} className={`styles-item${!isNew && s.id === cur ? ' on' : ''}`} onClick={() => pick(s)}>
+              <button key={s.id} role="option" aria-selected={!isNew && !fromEx && s.id === cur} className={`styles-item${!isNew && !fromEx && s.id === cur ? ' on' : ''}`} onClick={() => pick(s)}>
                 <b>{s.nome}</b>
                 <small>{s.builtin ? 'Incluído' : s.substitui ? 'Teu (substitui o incluído)' : 'Teu'}</small>
               </button>
             ))}
             {isNew && <div className="styles-item on"><b>Novo estilo</b><small>Por guardar</small></div>}
             <button className="btn block" onClick={create}>+ Novo estilo</button>
+            <button className="btn block" onClick={() => { setFromEx({ nome: 'O meu estilo', files: [] }); setIsNew(false); setMsg(null); }} title="O Claude vê vídeos de que gostas e escreve um estilo parecido">+ A partir de vídeos de exemplo</button>
           </div>
+          {fromEx ? (
+            <div className="styles-edit styles-ex">
+              <p className="hint">Escolhe 1 a 5 vídeos de que gostas (do mesmo tipo: por exemplo, três reels). O Claude mede o ritmo dos cortes, as pausas, a música e o formato, vê imagens das legendas, textos e zooms, e escreve um estilo parecido para reveres aqui.</p>
+              <label className="field"><span className="field-label">Nome do estilo</span>
+                <input type="text" value={fromEx.nome} onChange={(e) => setFromEx({ ...fromEx, nome: e.target.value })} /></label>
+              <div className="field">
+                <span className="field-label">Vídeos de exemplo</span>
+                {fromEx.files.length ? (
+                  <ul className="ex-files">{fromEx.files.map((f) => <li key={f}><span title={f}>{f.split(/[\\/]/).pop()}</span><button className="btn small ghost" onClick={() => setFromEx({ ...fromEx, files: fromEx.files.filter((x) => x !== f) })} aria-label="Tirar">✕</button></li>)}</ul>
+                ) : <p className="hint">Ainda nenhum.</p>}
+                <button className="btn" onClick={pickVideos} disabled={fromEx.files.length >= 5}>Escolher vídeos…</button>
+              </div>
+              {fromEx.files.length > 0 && (
+                <div className="field">
+                  <span className="field-label">Pede ao Claude (com o VidCut ligado — botão Claude na barra de cima)</span>
+                  <textarea readOnly value={exPrompt} className="readonly ex-prompt" aria-label="Pedido para o Claude" />
+                  <button className="btn primary" onClick={() => { navigator.clipboard.writeText(exPrompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); }}>{copied ? 'Copiado ✓' : 'Copiar pedido'}</button>
+                  <p className="hint">Quando o Claude acabar, o estilo aparece nesta lista como "Teu".</p>
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="styles-edit">
             <textarea
               value={draft} onChange={(e) => setDraft(e.target.value)} readOnly={!editable} spellCheck={false}
@@ -113,6 +140,7 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
             {!editable && style?.builtin && <p className="hint">Estilo incluído na app: duplica-o para o afinar ao teu gosto (a tua versão passa a ser a usada).</p>}
             {msg && <p className={msg.ok ? 'hint ok' : 'error-box'}>{msg.text}</p>}
           </div>
+          )}
         </div>
         <div className="modal-actions">
           {askDelete ? (
@@ -125,9 +153,9 @@ export const StylesModal: React.FC<{ select?: string }> = ({ select }) => {
             <>
               <button className="btn ghost" onClick={() => openModal({ kind: 'claude' })}>← Edição com o Claude</button>
               <span className="spacer" />
-              {style && !isNew && <button className="btn" onClick={duplicate}>Duplicar</button>}
-              {style && !style.builtin && !isNew && <button className="btn" onClick={() => setAskDelete(true)}>Apagar</button>}
-              {editable && <button className="btn primary" onClick={save} disabled={!dirty}>Guardar</button>}
+              {!fromEx && style && !isNew && <button className="btn" onClick={duplicate}>Duplicar</button>}
+              {!fromEx && style && !style.builtin && !isNew && <button className="btn" onClick={() => setAskDelete(true)}>Apagar</button>}
+              {!fromEx && editable && <button className="btn primary" onClick={save} disabled={!dirty}>Guardar</button>}
               <button className="btn" onClick={closeModal}>Fechar</button>
             </>
           )}

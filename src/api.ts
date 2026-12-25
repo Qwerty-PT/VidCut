@@ -98,6 +98,11 @@ export interface VidCutApi {
   updateInstall(): Promise<boolean | { error: string }>;
   updateOpenPage(): Promise<void>;
   onUpdate(cb: (u: UpdateStatus) => void): () => void;
+  aiRemoveBg(o: { file: string; start: number; dur: number; fps: number; width?: number; height?: number; hasAudio: boolean }): Promise<{ path?: string; error?: string }>;
+  aiTrack(o: { file: string; start: number; dur: number; width?: number; height?: number }): Promise<{ samples?: import('../shared/reframe').SubjectSample[]; error?: string }>;
+  aiCancel(): Promise<boolean>;
+  probeFile(file: string): Promise<{ duration: number; width: number; height: number; fps: number; hasAudio: boolean; name: string } | { error: string }>;
+  pickVideos(): Promise<string[]>;
   stylesList(): Promise<EditStyle[]>;
   stylesSave(name: string, text: string): Promise<{ id: string; nome: string } | { error: string }>;
   stylesRemove(id: string): Promise<boolean>;

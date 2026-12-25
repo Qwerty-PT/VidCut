@@ -103,6 +103,12 @@ contextBridge.exposeInMainWorld('vidcut', {
     ipcRenderer.on('menu', h);
     return () => ipcRenderer.removeListener('menu', h);
   },
+  // IA no computador
+  aiRemoveBg: (o) => ipcRenderer.invoke('ai:removeBg', o),
+  aiTrack: (o) => ipcRenderer.invoke('ai:track', o),
+  aiCancel: () => ipcRenderer.invoke('ai:cancel'),
+  probeFile: (file) => ipcRenderer.invoke('media:probeFile', file),
+  pickVideos: () => ipcRenderer.invoke('dialog:pickVideos'),
   // Estilos de edição automática
   stylesList: () => ipcRenderer.invoke('styles:list'),
   stylesSave: (name, text) => ipcRenderer.invoke('styles:save', { name, text }),

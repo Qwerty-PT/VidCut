@@ -346,6 +346,7 @@ export const App: React.FC = () => {
     if (!inElectron || !mediaBase) return;
     const ed: McpEditor = {
       project: () => stateRef.current.project,
+      mediaBase: () => mediaBase,
       commit,
       undo: () => dispatch({ type: 'undo' }),
       importPaths: (paths) => importPaths(paths),

@@ -980,3 +980,53 @@ export const ReverseButton: React.FC<{ clip: Clip }> = ({ clip }) => {
     </button>
   );
 };
+
+// ---------- IA no computador: remover fundo e seguir a pessoa ----------
+import { reframeClips, removeBackgroundClip } from '../analysis-ui';
+
+const AI_STAGE: Record<string, string> = { model: 'A descarregar o modelo de IA (só na 1.ª vez)', matting: 'A recortar a pessoa', track: 'A procurar a pessoa' };
+
+export const AiSection: React.FC<{ clip: Clip; media: MediaItem }> = ({ clip, media }) => {
+  const { state, commit, notify, mediaBase } = useEditor();
+  const [busy, setBusy] = React.useState<null | 'bg' | 'track'>(null);
+  const [prog, setProg] = React.useState<{ task: string; p: number } | null>(null);
+  React.useEffect(() => window.vidcut?.onMediaProgress((e) => { if (e.task in AI_STAGE) setProg(e); }), []);
+  const p = state.project;
+  const wider = (media.width || 16) / (media.height || 9) > (p.width / p.height) * 1.02;
+  const ctx = { project: p, commit, notify, mediaBase };
+  const run = async (kind: 'bg' | 'track') => {
+    setBusy(kind); setProg(null);
+    try {
+      if (kind === 'bg') notify(await removeBackgroundClip(ctx, clip.id));
+      else {
+        const r = await reframeClips(ctx, [clip.id]);
+        notify(r.join(' · ').replace(/^c_\w+: /, ''));
+      }
+    } catch (e) { const m = String((e as Error).message || e); notify(m, /cancelad/.test(m) ? 'info' : 'error'); }
+    finally { setBusy(null); setProg(null); }
+  };
+  const label = prog ? `${AI_STAGE[prog.task]}… ${Math.round(prog.p * 100)}%` : busy === 'bg' ? 'A preparar…' : 'A preparar…';
+  return (
+    <div className="audio-box ai-box">
+      <span className="field-label">IA no computador</span>
+      {busy ? (
+        <>
+          <div className="progress"><div className="progress-bar" style={{ width: `${Math.max(3, (prog?.p ?? 0) * 100)}%` }} /></div>
+          <div className="progress-info"><span>{label}</span></div>
+          <button className="btn block" onClick={() => api().aiCancel()}>Cancelar</button>
+        </>
+      ) : (
+        <>
+          <button className="btn block" onClick={() => run('bg')} title={clip.bgRemoved ? 'Volta ao vídeo original, com fundo' : 'Recorta a pessoa e tira o fundo (sem ecrã verde): fica por cima do que estiver nas pistas de baixo'}>
+            <Icon name="wand" size={16} /> {clip.bgRemoved ? 'Repor fundo' : 'Remover fundo'}
+          </button>
+          <button className="btn block" disabled={!wider} onClick={() => run('track')}
+            title={wider ? 'O vídeo enche o quadro e a "câmara" segue a pessoa (keyframes de posição)' : 'Só para vídeos mais largos que o formato do projeto (ex.: 16:9 num projeto 9:16)'}>
+            <Icon name="zoomFit" size={16} /> Seguir a pessoa (reenquadrar)
+          </button>
+          <p className="hint">Corre no teu computador. Na 1.ª vez descarrega o modelo de recorte (15 MB). Remover o fundo demora mais do que a duração do clip.</p>
+        </>
+      )}
+    </div>
+  );
+};

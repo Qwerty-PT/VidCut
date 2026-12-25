@@ -1,7 +1,7 @@
 {
   "name": "vidcut",
   "productName": "VidCut",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "description": "Editor de vídeo simples com animações (Remotion + Electron)",
   "author": "Nuno Silva",
   "private": true,
@@ -21,6 +21,7 @@
     "@remotion/install-whisper-cpp": "^4.0.533",
     "@remotion/renderer": "4.0.533",
     "fflate": "^0.8.3",
+    "onnxruntime-node": "^1.31.1",
     "qrcode-generator": "^2.0.4",
     "react": "19.2.0",
     "react-dom": "19.2.0",
@@ -66,7 +67,8 @@
     "asarUnpack": [
       "node_modules/@remotion/**",
       "remotion-bundle/**",
-      "sons/**"
+      "sons/**",
+      "node_modules/onnxruntime-node/**"
     ],
     "win": {
       "target": [
@@ -85,7 +87,12 @@
       ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
-      "artifactName": "${productName}-${version}-Setup.${ext}"
+      "artifactName": "${productName}-${version}-Setup.${ext}",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/*/linux/**",
+        "!node_modules/onnxruntime-node/bin/*/darwin/**",
+        "!node_modules/onnxruntime-node/bin/*/win32/arm64/**"
+      ]
     },
     "mac": {
       "target": [
@@ -106,7 +113,12 @@
         "NSMicrophoneUsageDescription": "O VidCut usa o microfone para gravar narrações por cima do vídeo.",
         "LSApplicationCategoryType": "public.app-category.video",
         "NSCameraUsageDescription": "O VidCut usa a câmara para gravar o teu vídeo junto com o ecrã."
-      }
+      },
+      "files": [
+        "!node_modules/onnxruntime-node/bin/*/linux/**",
+        "!node_modules/onnxruntime-node/bin/*/win32/**",
+        "!node_modules/onnxruntime-node/bin/*/darwin/x64/**"
+      ]
     },
     "linux": {
       "target": [
@@ -137,7 +149,12 @@
           "Comment": "Editor de vídeo simples com animações",
           "StartupWMClass": "VidCut"
         }
-      }
+      },
+      "files": [
+        "!node_modules/onnxruntime-node/bin/*/darwin/**",
+        "!node_modules/onnxruntime-node/bin/*/win32/**",
+        "!node_modules/onnxruntime-node/bin/*/linux/arm64/**"
+      ]
     },
     "copyright": "© 2026 Nuno Silva",
     "dmg": {

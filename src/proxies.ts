@@ -26,7 +26,8 @@ function wire() {
   });
 }
 
-const videos = (p: Project) => p.media.filter((m) => m.kind === 'video');
+// os vídeos com transparência não têm proxy (o proxy H.264 perderia a transparência)
+const videos = (p: Project) => p.media.filter((m) => m.kind === 'video' && !m.alpha);
 
 /** Vê que proxies já existem (em cache) para os vídeos do projeto */
 export async function refreshProxies(p: Project) {
@@ -69,7 +70,7 @@ export function withProxies(p: Project, s: ProxyState): Project {
   if (!s.enabled) return p;
   let changed = false;
   const media = p.media.map((m) => {
-    const px = m.kind === 'video' ? s.ready[m.path] : undefined;
+    const px = m.kind === 'video' && !m.alpha ? s.ready[m.path] : undefined;
     if (!px) return m;
     changed = true;
     return { ...m, path: px };

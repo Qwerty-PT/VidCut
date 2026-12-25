@@ -6,12 +6,12 @@ import type { EditorCtx } from './editor-context';
 import {
   addCaptionTrack, addEffect, addTrack, audioTrackFor, deleteClips, findClip, removeRanges, setTransition, sourceTimeAt, updateClip, updateTransform,
 } from './ops';
-import { clipEnvelope, duckMusic, normalizeClips, silenceFrames } from './analysis-ui';
+import { clipEnvelope, duckMusic, normalizeClips, reframeClips, removeBackgroundClip, silenceFrames } from './analysis-ui';
 import { transcribe, captionPrefs } from './transcribe';
 import { beginStep, endStep, jobEnded, jobStarted, setStep } from './claude-session';
 import { uid } from './util';
 import { groupIntoPages, normalizeWordTimes, pagesToClips, planTranscription, speechClips, wordsToTimeline, CAPTION_STYLES, type TimedWord } from '../shared/captions';
-import { silenceRanges } from '../shared/speech';
+import { silenceRanges, voiceRanges } from '../shared/speech';
 import { valuesAt } from '../shared/keyframes';
 import { defaultTextAnims } from '../shared/anim';
 import { ASPECTS, aspectLabel, sizeFor } from '../shared/aspect';
@@ -21,6 +21,7 @@ import { projectDuration, type AnimPreset, type CaptionStyle, type Clip, type Ke
 
 export interface McpEditor {
   project: () => Project;
+  mediaBase: () => string;
   commit: EditorCtx['commit'];
   undo: () => void;
   importPaths: (paths: string[]) => Promise<void>;
@@ -155,6 +156,20 @@ async function waitJob<T>(key: string, make: () => Promise<T>, label: string): P
   const what = (captionsProgress.message || 'a trabalhar').replace(/[….\s]+$/, '');
   return { done: false, msg: `Ainda a decorrer${pct}: ${what}. Passaram ${Math.round((Date.now() - j.started) / 1000)} s. Chama outra vez esta ferramenta com os mesmos argumentos para ver o resultado (não começa de novo).` };
 }
+
+/** Contexto para as ações de analysis-ui, sempre com o projeto atual */
+const ctxOf = (ed: McpEditor, notes: string[] = []) => ({
+  get project() { return ed.project(); }, commit: ed.commit, notify: (m: string) => { notes.push(m); }, mediaBase: ed.mediaBase(),
+});
+let aiProg = { task: '', p: 0 };
+let aiWired = false;
+const AI_LABEL: Record<string, string> = { model: 'a descarregar o modelo de IA (só na 1.ª vez)', matting: 'a recortar a pessoa', track: 'a procurar a pessoa' };
+function wireAi() {
+  if (aiWired || !window.vidcut) return;
+  aiWired = true;
+  api().onMediaProgress((e) => { if (e.task in AI_LABEL) { aiProg = e; setStep(`IA: ${AI_LABEL[e.task]} ${Math.round(e.p * 100)}%`); } });
+}
+const aiMsg = (msg: string) => msg.replace(/Ainda a decorrer[^:]*: [^.]*\./, `Ainda a decorrer: ${AI_LABEL[aiProg.task] || 'a trabalhar'} ${Math.round(aiProg.p * 100)}%.`);
 
 const PRECISAO: Record<string, string> = { rapido: 'base', equilibrado: 'small', preciso: 'medium' };
 const modelFrom = (a: Args) => PRECISAO[strArg(a, 'precisao') || ''] || captionPrefs().model;
@@ -619,6 +634,18 @@ const TOOLS: Record<string, { label: string; mutates: boolean; run: Tool }> = {
       if (!asp) fail(`Formato desconhecido. Opções: ${ASPECTS.map((x) => x.id).join(', ')}.`);
       const fill = strArg(a, 'preenchimento') || 'cortar';
       const size = sizeFor(asp!, Math.min(p.width, p.height));
+      if (fill === 'seguir' && (p.width !== size.w || p.height !== size.h)) {
+        ed.commit((cur) => ({ ...cur, width: size.w, height: size.h }));
+      }
+      if (fill === 'seguir') {
+        wireAi();
+        const q = ed.project();
+        const main = mainTrack(q);
+        const ids = main?.clips.filter((c) => q.media.find((m) => m.id === c.mediaId)?.kind === 'video').map((c) => c.id) ?? [];
+        const r = await waitJob(`rf|${ids.join(',')}|${size.w}x${size.h}`, () => reframeClips(ctxOf(ed), ids, setStep), 'A seguir a pessoa');
+        if (!r.done) return { ...text(aiMsg(r.msg)), changed: true };
+        return { ...text(`Formato ${asp!.label}: ${size.w}×${size.h}, a seguir a pessoa:\n${r.result.join('\n')}`), changed: true };
+      }
       ed.commit((cur) => {
         let q: Project = { ...cur, width: size.w, height: size.h };
         for (const t of q.tracks) for (const c of t.clips) {
@@ -629,6 +656,99 @@ const TOOLS: Record<string, { label: string; mutates: boolean; run: Tool }> = {
         return q;
       });
       return { ...text(`Formato ${asp!.label}: ${size.w}×${size.h}, vídeos ${fill === 'cortar' ? 'a encher o ecrã (cortados nas laterais)' : fill === 'desfocado' ? 'inteiros com fundo desfocado' : 'inteiros com barras'}.`), changed: true };
+    },
+  },
+
+  reenquadrar: {
+    label: 'A seguir a pessoa', mutates: true,
+    run: async (ed, a) => {
+      wireAi();
+      const p = ed.project();
+      const main = mainTrack(p);
+      const ids = listArg(a, 'clip_ids') || (main?.clips.filter((c) => p.media.find((m) => m.id === c.mediaId)?.kind === 'video').map((c) => c.id) ?? []);
+      if (!ids.length) fail('Não há clips de vídeo para reenquadrar.');
+      const r = await waitJob(`rf|${ids.join(',')}|${p.width}x${p.height}`, () => reframeClips(ctxOf(ed), ids, setStep), 'A seguir a pessoa');
+      if (!r.done) return text(aiMsg(r.msg));
+      return { ...text(r.result.join('\n')), changed: true };
+    },
+  },
+
+  remover_fundo: {
+    label: 'A remover o fundo', mutates: true,
+    run: async (ed, a) => {
+      wireAi();
+      const p = ed.project();
+      const ids = listArg(a, 'clip_ids') || [];
+      if (!ids.length) fail('Indica os clips (clip_ids).');
+      const todo = ids.filter((id) => { const c = findClip(p, id)?.clip; return c && (a.repor ? !!c.bgRemoved : !c.bgRemoved); });
+      if (!todo.length) return text(a.repor ? 'Esses clips já têm o fundo original.' : 'Esses clips já estão sem fundo.');
+      const r = await waitJob(`bg|${a.repor ? 'r' : ''}|${todo.join(',')}`, async () => {
+        const out: string[] = [];
+        for (const [i, id] of todo.entries()) {
+          setStep(`A remover o fundo (${i + 1}/${todo.length})`);
+          out.push(`${id}: ${await removeBackgroundClip(ctxOf(ed), id)}`);
+        }
+        return out;
+      }, 'A remover o fundo');
+      if (!r.done) return text(aiMsg(r.msg));
+      return { ...text(r.result.join('\n')), changed: true };
+    },
+  },
+
+  analisar_exemplo: {
+    label: 'A analisar um vídeo de exemplo', mutates: false,
+    run: async (_ed, a) => {
+      const file = strArg(a, 'caminho');
+      if (!file) fail('Indica o caminho do vídeo.');
+      const info = await api().probeFile(file!);
+      if ('error' in info) fail(`${info.error} (${file})`);
+      const inf = info as Exclude<typeof info, { error: string }>;
+      const dur = inf.duration;
+      setStep(`A analisar "${inf.name}"`);
+      await api().registerMedia([file!]);
+      const out: string[] = [`Exemplo "${inf.name}": ${sec(dur)}, ${inf.width}×${inf.height} (${inf.width && inf.height ? aspectLabel(inf.width, inf.height) : '?'}), ${inf.fps} fps${inf.hasAudio ? '' : ', sem som'}.`];
+      // ritmo dos cortes
+      const sc = await api().scenes({ file: file!, start: 0, dur, fps: Math.round(inf.fps) || 30, sensitivity: 0.5 });
+      let cuts: number[] = [];
+      if (!sc.error) {
+        cuts = sc.cuts;
+        const bounds = [0, ...cuts, dur];
+        const shots = bounds.slice(1).map((b, i) => b - bounds[i]).filter((x) => x > 0.05);
+        const sorted = [...shots].sort((x, y) => x - y);
+        const med = sorted[Math.floor(sorted.length / 2)] ?? dur;
+        out.push(`Cortes (mudanças de plano): ${cuts.length} — ${shots.length} planos, duração média ${sec(dur / Math.max(1, shots.length))}, mediana ${sec(med)}, mais curto ${sec(sorted[0] ?? dur)}, mais longo ${sec(sorted[sorted.length - 1] ?? dur)}; ${Math.round((shots.filter((x) => x < 1).length / Math.max(1, shots.length)) * 100)}% dos planos com menos de 1 s.`);
+        out.push(`Primeiros cortes: ${cuts.slice(0, 20).map(s2).join(', ') || '(nenhum)'}`);
+      } else out.push(`Cortes: não consegui medir (${sc.error})`);
+      if (inf.hasAudio) {
+        // fala e pausas
+        const env = await api().envelope(file!, 0, dur);
+        if (!env.error) {
+          const voice = voiceRanges(env.db, env.hop, 0.5, 0.15);
+          const talk = voice.reduce((x, [b, e]) => x + e - b, 0);
+          const gaps = voice.slice(1).map(([b], i) => b - voice[i][1]).filter((g) => g > 0.02).sort((x, y) => x - y);
+          const gmed = gaps[Math.floor(gaps.length / 2)];
+          out.push(`Som: há voz/som forte em ${Math.round((talk / dur) * 100)}% do tempo; ${gaps.length ? `pausas entre falas: mediana ${sec(gmed)}, ${Math.round((gaps.filter((g) => g > 0.4).length / gaps.length) * 100)}% acima de 0,4 s` : 'quase sem pausas'} (com música por baixo, as pausas medidas são menos fiáveis).`);
+        }
+        const bt = await api().beats(file!);
+        if (!bt.error && bt.beats.length > 8) {
+          const onBeat = cuts.filter((c) => bt.beats.some((b) => Math.abs(b - c) < 0.09)).length;
+          out.push(`Ritmo do som: ~${bt.bpm} BPM${cuts.length ? `; ${Math.round((onBeat / cuts.length) * 100)}% dos cortes caem numa batida` : ''} (se não houver música, o BPM não quer dizer nada).`);
+        }
+        const ld = await api().loudness(file!, 0, dur);
+        if (!ld.error) out.push(`Volume: ${ld.lufs.toFixed(1)} LUFS, pico ${ld.peakDb.toFixed(1)} dB.`);
+      }
+      // imagens: espalhadas + logo a seguir aos primeiros cortes
+      const n = clamp(Math.round(numArg(a, 'imagens', 8)!), 2, 12);
+      const after = cuts.slice(0, Math.floor(n / 3)).map((c) => Math.min(dur - 0.1, c + 0.3));
+      const even = Array.from({ length: n - after.length }, (_, i) => ((i + 0.5) / (n - after.length)) * dur);
+      const times = [...even, ...after].sort((x, y) => x - y);
+      const content: McpContent[] = [{ type: 'text', text: out.join('\n') + '\nImagens a seguir (tempo de cada uma):' }];
+      const got = await api().framesJpeg(file!, times, 480);
+      if (Array.isArray(got)) for (const fr of got) {
+        content.push({ type: 'text', text: `${sec(fr.time)}${after.includes(fr.time) ? ' (logo a seguir a um corte)' : ''}` });
+        if (fr.data) content.push({ type: 'image', data: fr.data, mimeType: 'image/jpeg' });
+      }
+      return { content };
     },
   },
 

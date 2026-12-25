@@ -9,7 +9,7 @@ import { aspectLabel } from '../../shared/aspect';
 import { timecode } from '../util';
 import { Icon } from './Icon';
 import { Range, Row, Segmented } from './Fields';
-import { MaskSection, ReverseButton, AudioToolsSection, PlaceholderSection, MultiAudioActions, RhythmSection, ScenesButton, StickerSection, VolumeSection, CaptionSection, AnimSection, ColorSection, EffectsSection, SpeedSection, TemplateFields, TextFields, TransformSection } from './ClipPanels';
+import { AiSection, MaskSection, ReverseButton, AudioToolsSection, PlaceholderSection, MultiAudioActions, RhythmSection, ScenesButton, StickerSection, VolumeSection, CaptionSection, AnimSection, ColorSection, EffectsSection, SpeedSection, TemplateFields, TextFields, TransformSection } from './ClipPanels';
 import { getTemplate } from '../../shared/templates';
 import { clipLottie, lottieInfo, lottieMedia } from '../../shared/lottie';
 import { stickerMedia } from '../../shared/stickers';
@@ -268,6 +268,7 @@ export const Inspector: React.FC = () => {
             {media && hasSound(project, clip.id) && <AudioToolsSection clip={clip} media={media} />}
             {media?.kind === 'video' && isVisual && !clip.template && !clip.lottie && <ScenesButton clip={clip} />}
             {media && (media.kind === 'video' || media.kind === 'audio') && !clip.template && !clip.lottie && !clip.sticker && !clip.placeholder && <ReverseButton clip={clip} />}
+            {media?.kind === 'video' && isVisual && !clip.template && !clip.placeholder && <AiSection clip={clip} media={media} />}
             {media && (media.kind === 'audio' || (media.kind === 'video' && !isVisual)) && <RhythmSection clip={clip} media={media} />}
           </>
         )}

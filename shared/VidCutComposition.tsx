@@ -1,5 +1,8 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
+
+/** Vídeo com transparência (componente estável: não pode ser criado dentro do render) */
+const AlphaVideo: React.FC<React.ComponentProps<typeof OffthreadVideo>> = (pr) => <OffthreadVideo {...pr} transparent />;
 import type { Clip, ClipColor, CompositionProps, LottieAsset, MediaItem, Track } from './types';
 import { clipSpeed, mediaUrl, sourceFrames } from './types';
 import { fadeFactor } from './motion';
@@ -233,6 +236,8 @@ const VisualClip: React.FC<{
     );
   }
 
+  // vídeo com transparência (fundo removido): no export, o Remotion tem de extrair fotogramas com alfa
+  const Vid = media.alpha ? AlphaVideo : OffthreadVideo;
   if (clip.speedRamp) {
     // curva de velocidade: troços de velocidade constante, cada um com o seu leitor (pré-carregado)
     const segs = rampSegments(clip.speedRamp, clip.duration);
@@ -240,14 +245,14 @@ const VisualClip: React.FC<{
     const pieces = (style: React.CSSProperties, withSound: boolean) => (<>
       {pre > 0 && (
         <Sequence from={0} durationInFrames={pre} layout="none">
-          <Freeze frame={0}><OffthreadVideo src={src} trimBefore={clip.trimStart > 0 ? clip.trimStart : undefined} muted style={style} /></Freeze>
+          <Freeze frame={0}><Vid src={src} trimBefore={clip.trimStart > 0 ? clip.trimStart : undefined} muted style={style} /></Freeze>
         </Sequence>
       )}
       {segs.map((g) => {
         const tb = Math.round(clip.trimStart + g.srcStart);
         return (
           <Sequence key={g.from} from={pre + g.from} durationInFrames={g.dur} premountFor={Math.round(fps * 0.5)}>
-            <OffthreadVideo
+            <Vid
               src={src} trimBefore={tb > 0 ? tb : undefined} playbackRate={g.rate} style={style}
               muted={!withSound || silent || g.rate < 0.25 || g.rate > 4}
               volume={withSound ? (f) => (silent ? 0 : volumeAt(clip, g.from + f) * clipLook(clip, act, from + pre + g.from + f, H).volume) : undefined}
@@ -257,7 +262,7 @@ const VisualClip: React.FC<{
       })}
       {post > 0 && (
         <Sequence from={pre + clip.duration} durationInFrames={post} layout="none">
-          <Freeze frame={0}><OffthreadVideo src={src} trimBefore={lastSrc > 0 ? lastSrc : undefined} muted style={style} /></Freeze>
+          <Freeze frame={0}><Vid src={src} trimBefore={lastSrc > 0 ? lastSrc : undefined} muted style={style} /></Freeze>
         </Sequence>
       )}
     </>);
@@ -284,7 +289,7 @@ const VisualClip: React.FC<{
       {blurPx > 0 && (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Sequence from={mainFrom} durationInFrames={mainDur} layout="none">
-            <OffthreadVideo src={src} trimBefore={mainTrim > 0 ? mainTrim : undefined} muted playbackRate={sp} style={bgStyle} />
+            <Vid src={src} trimBefore={mainTrim > 0 ? mainTrim : undefined} muted playbackRate={sp} style={bgStyle} />
           </Sequence>
         </AbsoluteFill>
       )}
@@ -292,12 +297,12 @@ const VisualClip: React.FC<{
       {pre > 0 && !preReal && (
         <Sequence from={0} durationInFrames={pre} layout="none">
           <Freeze frame={0}>
-            <OffthreadVideo src={src} trimBefore={clip.trimStart > 0 ? clip.trimStart : undefined} muted style={fill} />
+            <Vid src={src} trimBefore={clip.trimStart > 0 ? clip.trimStart : undefined} muted style={fill} />
           </Freeze>
         </Sequence>
       )}
       <Sequence from={mainFrom} durationInFrames={mainDur} layout="none">
-        <OffthreadVideo
+        <Vid
           src={src}
           trimBefore={mainTrim > 0 ? mainTrim : undefined}
           muted={silent}
@@ -309,7 +314,7 @@ const VisualClip: React.FC<{
       {post > 0 && !postReal && (
         <Sequence from={pre + clip.duration} durationInFrames={post} layout="none">
           <Freeze frame={0}>
-            <OffthreadVideo src={src} trimBefore={lastSrc > 0 ? lastSrc : undefined} muted style={fill} />
+            <Vid src={src} trimBefore={lastSrc > 0 ? lastSrc : undefined} muted style={fill} />
           </Freeze>
         </Sequence>
       )}

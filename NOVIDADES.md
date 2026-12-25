@@ -2,6 +2,14 @@
 
 Cada versão tem uma secção `## X.Y.Z`. Ao publicar, o texto da secção vai para a página da versão no GitHub e aparece no aviso de atualização da app.
 
+## 0.26.0
+
+- **Remover fundo com IA:** num clip de vídeo → **Remover fundo**. Recorta a pessoa sem ecrã verde (cabelo e bordas incluídos) e ela fica por cima do que estiver nas pistas de baixo — outra imagem, vídeo ou a cor de fundo. **Repor fundo** volta ao original, mesmo depois de aparar ou dividir
+- **Seguir a pessoa (reenquadrar):** ao passar um vídeo 16:9 para 9:16, a "câmara" segue a pessoa com movimentos suaves, em vez de cortar sempre ao centro. Funciona mesmo de perfil ou de costas
+- As duas correm no teu computador: na primeira vez descarregam o modelo de recorte (15 MB). Remover o fundo demora mais do que a duração do clip, com barra de progresso e Cancelar
+- **Estilos a partir de vídeos de exemplo:** em Estilos de edição → "A partir de vídeos de exemplo", escolhes 1 a 5 vídeos de que gostas e copias o pedido para o Claude. Ele mede o ritmo dos cortes, as pausas, a música e o formato, vê imagens das legendas, textos e zooms, e escreve um estilo parecido
+- O Claude também consegue fazer tudo isto quando edita: novas ferramentas para remover o fundo, reenquadrar (ou formato 9:16 "a seguir a pessoa") e analisar vídeos de exemplo
+
 ## 0.25.1
 
 - Edição automática com o Claude e estilos de edição (ver 0.25.0), agora também para Mac: a versão 0.25.0 não chegou a ser publicada porque o GitHub deixou de ter a máquina Mac usada na compilação

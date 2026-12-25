@@ -14,6 +14,8 @@ analysis.setFfmpeg(ffmpegPath);
 const tools = require('./media-tools.cjs');
 tools.setFfmpeg(ffmpegPath);
 const portable = require('./portable.cjs');
+const ai = require('./ai-matting.cjs');
+ai.setFfmpeg(ffmpegPath);
 const { createStyles } = require('./styles.cjs');
 const { createMcpServer } = require('./mcp-server.cjs');
 
@@ -535,6 +537,68 @@ ipcMain.handle('sounds:use', async (_e, file) => {
   if (!b || b.size !== a.size) await fs.copyFile(src, out);
   mediaServer.register([out]);
   return { path: out };
+});
+
+// ---------- IA no computador: remover fundo e seguir a pessoa ----------
+let aiAbort = null;
+const aiProgress = (task) => (p) => win?.webContents.send('media:progress', { task: p.stage === 'model' ? 'model' : task, p: p.p });
+ipcMain.handle('ai:removeBg', async (_e, o) => {
+  if (!okFile(o?.file)) return { error: 'Ficheiro em falta.' };
+  if (aiAbort) return { error: 'Já há uma tarefa de IA a correr. Espera que acabe.' };
+  aiAbort = new AbortController();
+  try {
+    const out = await ai.removeBackground({
+      dataDir: app.getPath('userData'), file: o.file, start: Math.max(0, Number(o.start) || 0), dur: Math.max(0.05, Number(o.dur) || 0),
+      fps: Number(o.fps) || 30, srcW: Number(o.width) || 1920, srcH: Number(o.height) || 1080, hasAudio: !!o.hasAudio,
+      outDir: path.join(app.getPath('userData'), 'sem-fundo'), onProgress: aiProgress('matting'), signal: aiAbort.signal,
+    });
+    mediaServer.register([out]);
+    return { path: out };
+  } catch (e) {
+    return { error: aiAbort?.signal.aborted ? 'cancelado' : String(e.message || e).slice(0, 400) };
+  } finally { aiAbort = null; }
+});
+ipcMain.handle('ai:track', async (_e, o) => {
+  if (!okFile(o?.file)) return { error: 'Ficheiro em falta.' };
+  if (aiAbort) return { error: 'Já há uma tarefa de IA a correr. Espera que acabe.' };
+  aiAbort = new AbortController();
+  try {
+    const samples = await ai.trackSubject({
+      dataDir: app.getPath('userData'), file: o.file, start: Math.max(0, Number(o.start) || 0), dur: Math.max(0.05, Number(o.dur) || 0),
+      srcW: Number(o.width) || 1920, srcH: Number(o.height) || 1080, onProgress: aiProgress('track'), signal: aiAbort.signal,
+    });
+    return { samples };
+  } catch (e) {
+    return { error: aiAbort?.signal.aborted ? 'cancelado' : String(e.message || e).slice(0, 400) };
+  } finally { aiAbort = null; }
+});
+ipcMain.handle('ai:cancel', () => { aiAbort?.abort(); return true; });
+
+/** Informação básica de um ficheiro (duração, tamanho, fps, som) sem o importar — para os vídeos de exemplo */
+ipcMain.handle('media:probeFile', async (_e, file) => {
+  if (!okFile(file)) return { error: 'Ficheiro não encontrado.' };
+  const { spawn } = require('node:child_process');
+  const { bin, env } = ffmpegPath();
+  const err = await new Promise((resolve) => {
+    const pr = spawn(bin, ['-hide_banner', '-i', file], { env });
+    let e = '';
+    pr.stderr.on('data', (d) => { e += d; });
+    pr.on('close', () => resolve(e));
+    pr.on('error', (x) => resolve(String(x.message)));
+  });
+  const d = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
+  const v = /Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})/.exec(err);
+  const fps = /(\d+(?:\.\d+)?) fps/.exec(err);
+  const rot = /rotate\s*:\s*(-?\d+)|rotation of (-?\d+(?:\.\d+)?)/.exec(err);
+  if (!d) return { error: 'Não consegui ler o ficheiro.' };
+  let w = v ? Number(v[1]) : 0, h = v ? Number(v[2]) : 0;
+  const r = rot ? Math.abs(Math.round(Number(rot[1] ?? rot[2]))) % 180 : 0;
+  if (r === 90) [w, h] = [h, w];
+  return { duration: Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]), width: w, height: h, fps: fps ? Number(fps[1]) : 30, hasAudio: /Stream #[^\n]*Audio:/.test(err), name: path.basename(file) };
+});
+ipcMain.handle('dialog:pickVideos', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Vídeos de exemplo', properties: ['openFile', 'multiSelections'], filters: [MEDIA_FILTERS[1]] });
+  return r.canceled ? [] : r.filePaths.slice(0, 5);
 });
 
 // ---------- Estilos e edição automática com o Claude (MCP) ----------

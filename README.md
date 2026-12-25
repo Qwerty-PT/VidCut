@@ -34,6 +34,7 @@ O **VidCut** é um editor de vídeo e áudio ao estilo do CapCut, feito para cor
 - Íman, zoom até ao fotograma (também a arrastar na régua), forma de onda real, seleção múltipla, desfazer/refazer
 - Velocidade (0,25× a 4×) e **curvas de velocidade**, fades arrastáveis, separar o áudio, **congelar fotograma**, **dividir nas mudanças de cena**, **cortar silêncios**, **substituir media**, **inverter**
 - **Máscaras** (círculo, retângulo, faixa, coração…) com borda suave
+- **Remover fundo com IA** (sem ecrã verde) e **seguir a pessoa** ao passar de 16:9 para 9:16 — no teu computador
 - Enquadramento com o rato (mover, redimensionar, rodar), disposições rápidas (ecrã dividido, imagem dentro de imagem), **keyframes** com curvas IBM
 - Mudar o formato a qualquer momento (16:9, 9:16, 1:1, 4:5…) com **fundo desfocado** para encher as barras
 
@@ -68,7 +69,7 @@ O **VidCut** é um editor de vídeo e áudio ao estilo do CapCut, feito para cor
 **Edição automática com o Claude**
 - Pedes ao Claude ("edita no estilo Reel dinâmico", "corta as pausas e põe legendas") e ele edita o projeto aberto no VidCut: transcreve, escolhe os melhores bocados, monta, faz zooms, títulos, legendas e música — **vês tudo a acontecer** na timeline
 - Usa a tua conta do Claude (Claude Desktop ou Claude Code, via MCP) — sem chave da API
-- **Estilos de edição** incluídos (Reel, Podcast, Tutorial, Melhores momentos, Vlog) e os teus; cada passo desfaz-se, há "Repor como estava antes" e "Pausar"
+- **Estilos de edição** incluídos (Reel, Podcast, Tutorial, Melhores momentos, Vlog), os teus, ou **criados a partir de vídeos de exemplo**; cada passo desfaz-se, há "Repor como estava antes" e "Pausar"
 
 **E ainda**
 - **Atualizações automáticas** — a app avisa quando há versão nova e instala com um clique

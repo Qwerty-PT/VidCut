@@ -84,6 +84,7 @@ function usedMediaIds(project) {
   for (const t of project.tracks || []) for (const c of t.clips || []) {
     if (c.mediaId) ids.add(c.mediaId);
     if (c.reversed?.mediaId) ids.add(c.reversed.mediaId);
+    if (c.bgRemoved?.mediaId) ids.add(c.bgRemoved.mediaId);
     if (c.template?.props) for (const v of Object.values(c.template.props)) if (typeof v === 'string' && all.has(v)) ids.add(v);
   }
   return ids;

@@ -310,6 +310,7 @@ export function changeFps(p: Project, fps: number): Project {
         ...(c.keyframes ? { keyframes: c.keyframes.map((kf) => ({ ...kf, frame: r(kf.frame) })) } : {}),
         ...(c.volKeys ? { volKeys: c.volKeys.map((v) => ({ ...v, f: r(v.f) })) } : {}),
         ...(c.speedRamp ? { speedRamp: { ...c.speedRamp, src: Math.max(1, r(c.speedRamp.src)) } } : {}),
+        ...(c.bgRemoved ? { bgRemoved: { ...c.bgRemoved, offset: r(c.bgRemoved.offset) } } : {}),
       })),
     })),
   };
@@ -1405,3 +1406,20 @@ export function unreverse(p: Project, clipId: string): Project {
 
 /** O clip invertido ainda está inteiro (não foi aparado/dividido)? Então dá para voltar ao original */
 export const canUnreverse = (c: Clip) => !!c.reversed && c.trimStart === 0 && c.duration === c.reversed.duration;
+
+// ---------- remover o fundo (IA) ----------
+/** Troca o clip pela cópia sem fundo (que começa no início do excerto usado) */
+export function applyBgRemoved(p: Project, clipId: string, newMediaId: string): Project {
+  const f = findClip(p, clipId);
+  if (!f) return p;
+  const c = f.clip;
+  return updateClip(p, clipId, { mediaId: newMediaId, trimStart: 0, bgRemoved: { mediaId: c.mediaId, offset: c.trimStart } });
+}
+
+/** Volta ao vídeo original (com fundo), no mesmo sítio — funciona mesmo depois de aparar ou dividir */
+export function restoreBackground(p: Project, clipId: string): Project {
+  const f = findClip(p, clipId);
+  const b = f?.clip.bgRemoved;
+  if (!f || !b || !p.media.some((m) => m.id === b.mediaId)) return p;
+  return updateClip(p, clipId, { mediaId: b.mediaId, trimStart: f.clip.trimStart + b.offset, bgRemoved: undefined });
+}

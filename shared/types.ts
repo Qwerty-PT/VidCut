@@ -23,6 +23,8 @@ export interface MediaItem {
   /** Caminho relativo à pasta do projeto (para abrir noutro computador) e tamanho do ficheiro (para o reencontrar) */
   rel?: string;
   size?: number;
+  /** Vídeo com transparência (gerado pela remoção de fundo) */
+  alpha?: boolean;
 }
 
 export interface Clip {
@@ -80,6 +82,8 @@ export interface Clip {
   reversed?: { mediaId: string; trimStart: number; duration: number };
   /** Máscara: mostra só uma parte do clip */
   mask?: ClipMask;
+  /** Fundo removido com IA: media original e onde começava o excerto (frames) — trimStart + offset = corte no original */
+  bgRemoved?: { mediaId: string; offset: number };
 }
 
 export type MaskShape = 'rect' | 'circle' | 'linear' | 'band' | 'heart' | 'star';

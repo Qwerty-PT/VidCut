@@ -12,6 +12,10 @@ Fluxo para uma edição automática:
 5. Acabamentos: definir_formato, zoom, adicionar_texto, gerar_legendas (sempre depois da montagem final), adicionar_musica, normalizar_volume, transicao, efeito.
 6. No fim, resume ao utilizador o que fizeste em poucas linhas e sugere o que pode afinar. Não exportes: o utilizador revê e exporta.
 
+Criar um estilo a partir de vídeos de exemplo (o utilizador dá caminhos de ficheiros): chama analisar_exemplo para cada vídeo (mede ritmo dos cortes, pausas, música, formato e mostra imagens), compara o que têm em comum, escreve o estilo no formato dos incluídos (lê um com ler_estilo para ver o formato) e grava-o com guardar_estilo. Diz ao utilizador o que copiaste e o que não dá para copiar (fontes, música e efeitos exatos).
+
+IA no computador: remover_fundo recorta a pessoa (sem ecrã verde) e reenquadrar segue a pessoa ao passar de 16:9 para 9:16 (também em definir_formato com preenchimento "seguir"). São lentas: se a resposta disser que ainda está a decorrer, chama outra vez com os mesmos argumentos.
+
 Regras: fala com o utilizador em português de Portugal. Não inventes tempos — usa os da transcrição e das análises. Os tempos de montar_sequencia são da fonte; os de zoom, adicionar_texto e adicionar_musica são da timeline (montar_sequencia devolve onde ficou cada excerto). Se uma ferramenta der erro, lê a mensagem e ajusta, em vez de repetir igual.`;
 
 const num = (description, extra = {}) => ({ type: 'number', description, ...extra });
@@ -184,9 +188,30 @@ const TOOLS = [
     description: 'Muda o formato do projeto (16:9, 9:16, 1:1, 4:5, 4:3, 21:9) mantendo a qualidade, e decide como os vídeos enchem o novo formato.',
     inputSchema: obj({
       proporcao: str('Formato.', { enum: ['16:9', '9:16', '1:1', '4:5', '4:3', '21:9'] }),
-      preenchimento: str('cortar (o vídeo enche o ecrã, corta as laterais), desfocado (vídeo inteiro com fundo desfocado) ou barras (vídeo inteiro com barras). Por defeito cortar.', { enum: ['cortar', 'desfocado', 'barras'] }),
+      preenchimento: str('cortar (o vídeo enche o ecrã, corta as laterais, ao centro), seguir (enche o ecrã e a "câmara" segue a pessoa — IA, mais lento), desfocado (vídeo inteiro com fundo desfocado) ou barras. Por defeito cortar.', { enum: ['cortar', 'seguir', 'desfocado', 'barras'] }),
     }, ['proporcao']),
     mutates: true,
+  },
+  {
+    name: 'reenquadrar',
+    description: 'IA no computador: o vídeo enche o quadro e a "câmara" segue a pessoa com movimentos suaves (para vídeos mais largos que o formato, ex.: 16:9 num projeto 9:16). Substitui os keyframes de posição desses clips. Lento: se ainda estiver a decorrer, chama outra vez.',
+    inputSchema: obj({ clip_ids: ids('Clips de vídeo (por defeito, todos os da pista principal).') }),
+    mutates: true,
+  },
+  {
+    name: 'remover_fundo',
+    description: 'IA no computador: recorta a pessoa e tira o fundo de clips de vídeo (sem ecrã verde); a pessoa fica por cima do que estiver nas pistas de baixo (põe uma imagem, cor ou vídeo numa pista de vídeo por baixo). Gera uma cópia com transparência do excerto (demora mais do que a duração do clip). Chamar de novo num clip já sem fundo não faz nada; usa repor: true para voltar ao original.',
+    inputSchema: obj({ clip_ids: ids('Clips de vídeo.'), repor: bool('Voltar a pôr o fundo original.') }, ['clip_ids']),
+    mutates: true,
+  },
+  {
+    name: 'analisar_exemplo',
+    description: 'Analisa um vídeo de exemplo (um ficheiro no computador, não precisa de estar no projeto) para criar um estilo: duração, formato, ritmo dos cortes (duração dos planos), fala e pausas, música (BPM, cortes no ritmo), volume, e imagens espalhadas pelo vídeo e logo a seguir a cortes (para veres legendas, textos, zooms, cor).',
+    inputSchema: obj({
+      caminho: str('Caminho completo do vídeo.'),
+      imagens: num('Quantas imagens (por defeito 8, máximo 12).'),
+    }, ['caminho']),
+    mutates: false,
   },
   {
     name: 'normalizar_volume',
